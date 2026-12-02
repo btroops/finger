@@ -29,7 +29,7 @@ interface TypingLineProps {
 /**
  * 单行渲染。
  * - 非当前行：整行一个 span，避免上千个节点；
- * - 当前行：逐字符 span，最多 200 个，足够轻。
+ * - 当前行：逐字符 span，最多 400 个，足够轻。
  * memo 让每次按键只重渲染当前行。
  */
 const TypingLine = memo(function TypingLine({ text, state, caret, wrong }: TypingLineProps): JSX.Element {
@@ -79,15 +79,20 @@ interface TextViewportProps {
   readonly pos: number;
   readonly wrongAt: number | null;
   readonly paused: boolean;
+  readonly typableLines: readonly boolean[];
 }
 
-export function TextViewport({ text, pos, wrongAt, paused }: TextViewportProps): JSX.Element {
+export function TextViewport({ text, pos, wrongAt, paused, typableLines }: TextViewportProps): JSX.Element {
   const lines = useMemo(() => sliceLines(text), [text]);
   const activeRef = useRef<HTMLDivElement | null>(null);
 
   const activeIndex = useMemo(
-    () => lines.findIndex((line) => pos >= line.start && pos <= line.start + line.text.length),
-    [lines, pos],
+    () =>
+      lines.findIndex(
+        (line, index) =>
+          typableLines[index] === true && pos >= line.start && pos <= line.start + line.text.length,
+      ),
+    [lines, pos, typableLines],
   );
 
   useEffect(() => {
@@ -101,6 +106,21 @@ export function TextViewport({ text, pos, wrongAt, paused }: TextViewportProps):
   return (
     <div className={`viewport${paused ? ' viewport--paused' : ''}`} aria-live="off">
       {lines.map((line, index) => {
+        if (line.text.length === 0) {
+          return (
+            <div key={line.start} className="line line--blank">
+              <span className="line__content">{'\u00a0'}</span>
+            </div>
+          );
+        }
+        if (typableLines[index] !== true) {
+          return (
+            <div key={line.start} className="line line--translation">
+              <span className="line__content">{line.text}</span>
+            </div>
+          );
+        }
+
         const end = line.start + line.text.length;
         const state: LineState = pos >= end ? 'done' : index === activeIndex ? 'active' : 'todo';
         const isActive = state === 'active';

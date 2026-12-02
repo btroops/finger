@@ -36,7 +36,7 @@ npm run dev         # 开发服务器，默认 http://localhost:5173
 | --- | --- |
 | `npm run dev` | 启动 Vite 开发服务器（监听 0.0.0.0，便于手机同网段访问） |
 | `npm run typecheck` | `tsc --noEmit`，strict 模式全量检查 |
-| `npm test` | Vitest 跑全部单元测试（96 个用例） |
+| `npm test` | Vitest 跑全部单元测试（111 个用例） |
 | `npm run test:watch` | 监视模式跑测试 |
 | `npm run build` | 先 typecheck，再产出 `dist/` |
 | `npm run preview` | 本地预览 `dist/` |
@@ -44,9 +44,11 @@ npm run dev         # 开发服务器，默认 http://localhost:5173
 ## 快速上手
 
 1. `nvm use && npm install && npm run dev`
-2. 打开页面，点「载入示例文档」，或把 `samples/valid-basic.md` 拖进虚线框；
+2. 打开页面，**语料库会自动列出 `datasets/` 里的全部文章**，点选任意一篇即可练习；若该文件夹不存在，会自动回退到内置语料。也可以拖入自己的 `.txt` / `.md` 文档；
 3. 直接开始敲键盘——输入正确变绿，输入错误标红并且**光标不会前进**，必须退格改正；
 4. 敲完最后一行弹出总结（WPM / 准确率 / 错误数 / 耗时）。
+
+右上角「设置」可切换深色 / 浅色主题，并在 14–22px 间调整打字区字号；选择保存在浏览器本地。
 
 `samples/` 里还有 3 个合规样例和 5 个故意不合规的样例，可用来观察错误报告长什么样。
 
@@ -69,8 +71,10 @@ npm run dev         # 开发服务器，默认 http://localhost:5173
 finger/
 ├─ docs/document-format-spec.md   # 文档格式规范 v0.1
 ├─ docs/input-authoring-guide.md  # 用户版编写指南（模板 / 报错对照 / 自检清单）
+├─ datasets/                      # 自动扫描的双语练习语料（缺失时用内置语料）
 ├─ samples/                       # 合规 / 不合规样例
 ├─ src/
+│  ├─ data/library.ts             # 语料库扫描与内置回退
 │  ├─ domain/                     # 纯 TypeScript，零 React 依赖，可单测
 │  │  ├─ constants.ts             # 限额与错误码
 │  │  ├─ errors.ts                # DocError 结构与排序
@@ -92,7 +96,7 @@ finger/
 
 ```bash
 npm run typecheck   # 0 error
-npm test            # 96 passed
+npm test            # 111 passed
 npm run build       # dist/ 产出成功
 ```
 
@@ -105,7 +109,10 @@ npm run build       # dist/ 产出成功
 | `tests/engine.test.ts` | 逐字符比对、阻断式错误、退格跨行、换行跳过、暂停计时、WPM / 准确率公式 |
 | `tests/import.test.ts` | 导入流水线各分支（扩展名、编码、空文件、非法字符） |
 | `tests/samples.test.ts` | `samples/` 下每个样例的预期结果 |
-| `tests/app.test.tsx` | jsdom 渲染真实交互：导入 → 高亮 → 打错标红 → 拦截粘贴 → 重新开始 → 报告错误定位 |
+| `tests/app.test.tsx` | jsdom 渲染真实交互：导入 → 高亮 → 打错标红 → 拦截粘贴 → 重新开始 → 报告错误定位 → 语料库点选 |
+| `tests/library.test.ts` | 语料库扫描排序、`datasets/` 缺失时回退内置语料 |
+| `tests/bilingual.test.tsx` | 双语识别、译文不参与输入与统计、35 份真实语料全部可导入 |
+| `tests/settings.test.tsx` | 主题切换、字号上下限与 localStorage 持久化 |
 
 手工验收清单：
 
@@ -119,6 +126,6 @@ npm run build       # dist/ 产出成功
 ## 已知限制
 
 - 文档只存在内存中，刷新即丢失；
-- 仅支持英文（可打印 ASCII），不支持中文或多语种；
+- 只打可打印 ASCII；`datasets/` 里的双语语料会自动识别，中文译文正常显示但不参与输入与统计；
 - 列表最多 2 层嵌套，不支持表格、HTML、公式；
 - 不做自动修复：所有修改请在源文件里完成。

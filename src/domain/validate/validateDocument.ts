@@ -1,3 +1,4 @@
+import { countTypableChars, isBilingualText } from '../bilingual';
 import { LIMITS } from '../constants';
 import type { SupportedExtension } from '../import/fileMeta';
 import { capErrors, makeError, sortErrors, type DocError } from '../errors';
@@ -38,11 +39,12 @@ export function validateDocument(text: string, options: ValidateOptions): Valida
   }
 
   const errors: DocError[] = [];
+  const bilingual = isBilingualText(text);
   const characterResult = checkCharacters(text);
   errors.push(...characterResult.errors);
-  errors.push(...checkStructure(text, { isMarkdown: options.extension === '.md' }));
+  errors.push(...checkStructure(text, { isMarkdown: options.extension === '.md', bilingual }));
 
-  const typingCharCount = text.length - countNewlines(text);
+  const typingCharCount = bilingual ? countTypableChars(text) : text.length - countNewlines(text);
   if (typingCharCount > LIMITS.maxTypingChars) {
     errors.push(
       makeError(
@@ -53,7 +55,7 @@ export function validateDocument(text: string, options: ValidateOptions): Valida
     );
   }
 
-  const visibleCount = text.replace(/\s+/g, '').length;
+  const visibleCount = bilingual ? typingCharCount : text.replace(/\s+/g, '').length;
   if (visibleCount < LIMITS.minTypingChars) {
     errors.push(
       makeError(

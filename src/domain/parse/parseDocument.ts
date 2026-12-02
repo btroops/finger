@@ -1,7 +1,7 @@
 import { LIMITS } from '../constants';
 import { capErrors, makeError, sortErrors } from '../errors';
 import type { SupportedExtension } from '../import/fileMeta';
-import { buildTypingDoc, countTypingChars } from './buildDoc';
+import { buildTypingDoc } from './buildDoc';
 import { parseMarkdownBlocks } from './markdown';
 import { parsePlainTextBlocks } from './plain';
 import type { ParseResult } from './types';
@@ -18,7 +18,7 @@ export function parseDocument(text: string, extension: SupportedExtension): Pars
   }
 
   const doc = buildTypingDoc(blocks.groups);
-  const chars = countTypingChars(doc.text);
+  const chars = doc.stats.chars;
 
   if (chars === 0) {
     return {

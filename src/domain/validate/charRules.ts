@@ -1,3 +1,4 @@
+import { isBilingualText } from '../bilingual';
 import { LIMITS, type ErrorCode } from '../constants';
 import { atLine, makeError, type DocError } from '../errors';
 
@@ -68,6 +69,7 @@ export interface CharacterCheckResult {
 export function checkCharacters(text: string): CharacterCheckResult {
   const errors: DocError[] = [];
   const lines = text.split('\n');
+  const bilingual = isBilingualText(text);
   let invalidCount = 0;
 
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
@@ -89,7 +91,7 @@ export function checkCharacters(text: string): CharacterCheckResult {
       } else if (codePoint < 0x20 || codePoint === 0x7f) {
         code = 'E008';
         message = `发现不允许的${describeCharacter(codePoint, character)}`;
-      } else if (codePoint > 0x7e) {
+      } else if (codePoint > 0x7e && !bilingual) {
         code = 'E008';
         message = `发现非 ASCII 字符 ${describeCharacter(codePoint, character)}，打字文本只允许可打印 ASCII`;
         suggestion = suggestionFor(codePoint);

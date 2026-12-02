@@ -10,8 +10,12 @@ export const LIMITS = {
   maxTypingChars: 20_000,
   /** 单行可打印字符上限 */
   maxLineChars: 200,
+  /** 双语语料单行上限（英文原句较长，且译文占一行） */
+  maxLineCharsBilingual: 400,
   /** 文件最大行数 */
   maxLines: 500,
+  /** 双语语料行数上限（英文/译文交替，行数翻倍） */
+  maxLinesBilingual: 1200,
   /** 可打字字符下限，防止导入空白练习 */
   minTypingChars: 50,
   /** 一次最多展示多少条错误 */

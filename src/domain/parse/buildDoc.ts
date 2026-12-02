@@ -1,19 +1,24 @@
+import { buildTypableMask, hasCjk, isTypableChar } from '../bilingual';
 import type { TypingDoc } from './types';
 
-/** 可打字字符数 = 总字符数 - 换行数 */
-export function countTypingChars(text: string): number {
-  return countTypingCharsBefore(text, text.length);
+/** 可打字字符数 = 总字符数 - 换行数；双语文档再排除译文行与非 ASCII 字符。 */
+export function countTypingChars(text: string, typable?: readonly boolean[]): number {
+  return countTypingCharsBefore(text, text.length, typable);
 }
 
 /**
- * 统计 text[0, end) 区间内的可见字符数（不含换行）。
- * 引擎的 pos 会因为跳过换行而比「已输入字符数」大，这里统一换算。
+ * 统计 text[0, end) 区间内的可输入字符数。
+ * 引擎的 pos 会跳过换行与译文，这里统一换算成净字符数。
  */
-export function countTypingCharsBefore(text: string, end: number): number {
+export function countTypingCharsBefore(
+  text: string,
+  end: number,
+  typable?: readonly boolean[],
+): number {
   const limit = Math.min(Math.max(end, 0), text.length);
   let count = 0;
   for (let index = 0; index < limit; index += 1) {
-    if (text[index] !== '\n') count += 1;
+    if (text[index] !== '\n' && (typable === undefined || typable[index] === true)) count += 1;
   }
   return count;
 }
@@ -38,13 +43,33 @@ export function buildTypingDoc(groups: readonly string[][], warnings: readonly s
   });
 
   const text = lines.join('\n');
-  const chars = countTypingChars(text);
-  const words = text.split(/\s+/).filter((word) => word.length > 0).length;
+  const typable = buildTypableMask(lines);
+  const typableLines = lines.map(
+    (line) => !hasCjk(line) && Array.from(line).some((character) => isTypableChar(character)),
+  );
+  const bilingual = lines.some(hasCjk);
+  const chars = countTypingChars(text, typable);
+
+  let cursor = 0;
+  const typingText = lines
+    .map((line) => {
+      const kept: string[] = [];
+      for (let offset = 0; offset < line.length; offset += 1) {
+        if (typable[cursor + offset] === true) kept.push(line[offset] ?? '');
+      }
+      cursor += line.length + 1;
+      return kept.join('');
+    })
+    .join('\n');
+  const words = typingText.split(/\s+/).filter((word) => word.length > 0).length;
 
   return {
     text,
     lines,
     paragraphOfLine,
+    typable,
+    typableLines,
+    bilingual,
     stats: {
       chars,
       words,

@@ -1,3 +1,4 @@
+import { hasCjk, isBilingualText } from '../bilingual';
 import type { ErrorCode } from '../constants';
 import { makeError, type DocError } from '../errors';
 import { parseInline, type Position } from './inline';
@@ -92,6 +93,7 @@ function excerptOf(line: string): string {
  */
 export function parseMarkdownBlocks(text: string): BlockResult {
   const lines = text.split('\n');
+  const bilingual = isBilingualText(text);
   const groups: string[][] = [];
   const errors: DocError[] = [];
   let pending: Pending | null = null;
@@ -116,6 +118,30 @@ export function parseMarkdownBlocks(text: string): BlockResult {
 
   const emitParagraph = (segments: readonly Segment[]): void => {
     if (segments.length === 0) return;
+
+    // 双语语料：英文行 + 中文译文行是一个段落，但必须逐行保留，
+    // 否则 joinSegments 会把两行合并成一行，译文就混进打字内容。
+    if (bilingual && segments.some((segment) => hasCjk(segment.text))) {
+      const outLines: string[] = [];
+      for (const segment of segments) {
+        if (hasCjk(segment.text)) {
+          const translation = segment.text.trim();
+          if (translation.length > 0) outLines.push(translation);
+          continue;
+        }
+        const positions = buildPositions(segment.lineNo, segment.columnOffset, segment.text);
+        const parsed = parseInline(segment.text, positions, 0);
+        if (!parsed.ok) {
+          errors.push(...parsed.errors);
+          continue;
+        }
+        const body = collapseSpaces(parsed.text.trim());
+        if (body.length > 0) outLines.push(body);
+      }
+      if (outLines.length > 0) groups.push(outLines);
+      return;
+    }
+
     const { joined, positions } = joinSegments(segments);
     const parsed = parseInline(joined, positions, 0);
     if (!parsed.ok) {

@@ -17,7 +17,9 @@ const TICK_INTERVAL_MS = 200;
 const TOAST_DURATION_MS = 2600;
 
 export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewProps): JSX.Element {
-  const [state, dispatch] = useReducer(engineReducer, doc.text, createEngineState);
+  const [state, dispatch] = useReducer(engineReducer, doc, (current) =>
+    createEngineState(current.text, current.typable),
+  );
   const [now, setNow] = useState<number>(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -120,7 +122,7 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
   );
 
   const restart = useCallback((): void => {
-    dispatch({ type: 'reset', text: doc.text });
+    dispatch({ type: 'reset', text: doc.text, typable: doc.typable });
     setNow(Date.now());
   }, [doc.text]);
 
@@ -157,14 +159,20 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
 
       <StatsPanel stats={stats} paused={isPaused} pasteAttempts={state.pasteAttempts} />
 
-      <TextViewport text={doc.text} pos={state.pos} wrongAt={state.wrongAt} paused={isPaused} />
+      <TextViewport
+        text={doc.text}
+        pos={state.pos}
+        wrongAt={state.wrongAt}
+        paused={isPaused}
+        typableLines={doc.typableLines}
+      />
 
       <footer className="practice__hint">
         <span>
           <kbd>Backspace</kbd> 退格修正
         </span>
         <span>
-          换行自动跳过，无需按 <kbd>Enter</kbd>
+          {doc.bilingual ? '译文行与换行自动跳过' : '换行自动跳过'}，无需按 <kbd>Enter</kbd>
         </span>
         <span>打错必须改正才能继续</span>
         <span>{finished ? '已完成' : isPaused ? '已暂停（窗口失焦）' : '输入任意字符开始计时'}</span>

@@ -16,6 +16,11 @@ export interface TypingDoc {
   readonly text: string;
   readonly lines: readonly string[];
   readonly paragraphOfLine: readonly number[];
+  /** 与 text 等长：true 表示该字符需要用户输入 */
+  readonly typable: readonly boolean[];
+  /** 与 lines 等长：false 表示译文行，只显示不输入 */
+  readonly typableLines: readonly boolean[];
+  readonly bilingual: boolean;
   readonly stats: DocStats;
   readonly warnings: readonly string[];
 }

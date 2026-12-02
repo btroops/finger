@@ -3,6 +3,7 @@ import { atLine, makeError, type DocError } from '../errors';
 
 export interface StructureOptions {
   readonly isMarkdown: boolean;
+  readonly bilingual?: boolean;
 }
 
 function isBlank(line: string): boolean {
@@ -29,11 +30,13 @@ function countCodePoints(line: string): number {
 export function checkStructure(text: string, options: StructureOptions): DocError[] {
   const errors: DocError[] = [];
   const lines = text.split('\n');
+  const maxLines = options.bilingual === true ? LIMITS.maxLinesBilingual : LIMITS.maxLines;
+  const maxLineChars = options.bilingual === true ? LIMITS.maxLineCharsBilingual : LIMITS.maxLineChars;
 
-  if (lines.length > LIMITS.maxLines) {
+  if (lines.length > maxLines) {
     errors.push(
-      makeError('E006', `文件共 ${lines.length} 行，超过单文件上限 ${LIMITS.maxLines} 行`, {
-        line: LIMITS.maxLines + 1,
+      makeError('E006', `文件共 ${lines.length} 行，超过单文件上限 ${maxLines} 行`, {
+        line: maxLines + 1,
         suggestion: '请把文档拆分成多个文件，或删除多余内容',
       }),
     );
@@ -99,12 +102,12 @@ export function checkStructure(text: string, options: StructureOptions): DocErro
     }
 
     const length = countCodePoints(line);
-    if (length > LIMITS.maxLineChars) {
+    if (length > maxLineChars) {
       errors.push(
-        makeError('E006', `该行有 ${length} 个字符，超过单行上限 ${LIMITS.maxLineChars}`, {
+        makeError('E006', `该行有 ${length} 个字符，超过单行上限 ${maxLineChars}`, {
           line: lineNo,
-          column: LIMITS.maxLineChars + 1,
-          suggestion: '请手动断行，每行不超过 200 个字符',
+          column: maxLineChars + 1,
+          suggestion: `请手动断行，每行不超过 ${maxLineChars} 个字符`,
         }),
       );
     }

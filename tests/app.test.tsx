@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '../src/App';
 
@@ -59,6 +59,19 @@ describe('UI 冒烟测试', () => {
     characters = container.querySelectorAll('.line--active .ch');
     expect(characters[0]?.className).toContain('ch--current');
     expect(activeLineText(container)).toBe('Typing Basics');
+  });
+
+  it('自动列出 datasets 语料，点选后直接进入双语练习', async () => {
+    const { container } = render(<App />);
+    const items = container.querySelectorAll('.library__item');
+    expect(items.length).toBeGreaterThanOrEqual(35);
+    expect(container.textContent).toContain('datasets/');
+
+    fireEvent.click(items[0] as Element);
+
+    await waitFor(() => expect(container.querySelector('.line--active')).not.toBeNull());
+    expect(container.querySelectorAll('.line--translation').length).toBeGreaterThan(0);
+    expect(container.querySelector('.practice__file-name')?.textContent).toContain('.md');
   });
 
   it('拒绝不符合规范的文件并展示错误定位', async () => {

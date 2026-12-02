@@ -25,8 +25,8 @@ export interface TypingStats {
  * - 耗时    = 首次按键到完成，扣除失焦暂停。
  */
 export function computeStats(state: EngineState, now: number): TypingStats {
-  const totalChars = countTypingChars(state.text);
-  const typedChars = countTypingCharsBefore(state.text, state.pos);
+  const totalChars = countTypingChars(state.text, state.typable);
+  const typedChars = countTypingCharsBefore(state.text, state.pos, state.typable);
   const attempts = typedChars + state.mistakes;
   const accuracy = attempts === 0 ? 1 : typedChars / attempts;
   const elapsed = elapsedMs(state, now);
