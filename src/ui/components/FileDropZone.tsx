@@ -55,8 +55,10 @@ export function FileDropZone({ busy, onFile }: FileDropZoneProps): JSX.Element {
       <span className="dropzone__icon" aria-hidden="true">
         ⌨
       </span>
-      <p className="dropzone__title">{busy ? '正在读取文档…' : '把 .txt / .md 文档拖到这里'}</p>
-      <p className="dropzone__sub">或点击选择文件 · UTF-8 编码 · 单文件 ≤ 1 MB</p>
+      <span className="dropzone__text">
+        <span className="dropzone__title">{busy ? '正在读取文档…' : '拖入 .txt / .md 文档'}</span>
+        <span className="dropzone__sub">或点击选择文件 · UTF-8 · 单文件 ≤ 1 MB</span>
+      </span>
     </div>
   );
 }

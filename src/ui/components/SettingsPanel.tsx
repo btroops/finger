@@ -61,6 +61,20 @@ export function SettingsPanel(): JSX.Element {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
+        <svg className="settings__icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path
+            d="M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M8 1.6v1.5M8 12.9v1.5M14.4 8h-1.5M3.1 8H1.6M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1M12.5 12.5l-1.1-1.1M4.6 4.6 3.5 3.5"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+          />
+        </svg>
         设置
       </button>
 

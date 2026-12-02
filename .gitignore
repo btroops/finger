@@ -4,3 +4,6 @@ dist/
 *.local
 .DS_Store
 npm-debug.log*
+
+# 本地截图产物（设计对比用）
+.shots/

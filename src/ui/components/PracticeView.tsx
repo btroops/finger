@@ -3,6 +3,7 @@ import type { PracticeRecordInput } from '../../data/records';
 import { computeStats } from '../../domain/typing/stats';
 import { createEngineState, engineReducer } from '../../domain/typing/engine';
 import type { TypingDoc } from '../../domain/parse/types';
+import { SettingsPanel } from './SettingsPanel';
 import { StatsPanel } from './StatsPanel';
 import { SummaryDialog } from './SummaryDialog';
 import { TextViewport } from './TextViewport';
@@ -173,22 +174,34 @@ export function PracticeView({ doc, fileName, warnings, onExit, onFinish }: Prac
     });
   }, [finished, fileName, stats, onFinish]);
 
+  const statusText = finished
+    ? '已完成'
+    : isPaused
+      ? '已暂停：点击打字区并输入以继续'
+      : '输入任意字符开始计时';
+
   return (
     <div className="practice">
       <header className="practice__bar">
+        <button type="button" className="btn btn--ghost practice__back" onClick={onExit}>
+          <span className="practice__back-icon" aria-hidden="true">
+            ‹
+          </span>
+          切换文档
+        </button>
+
         <div className="practice__file" title={fileName}>
           <span className="practice__file-name">{fileName}</span>
           <span className="practice__meta">
             {doc.stats.chars} 字符 · {doc.stats.words} 词 · {doc.stats.paragraphs} 段
           </span>
         </div>
+
         <div className="practice__actions">
           <button type="button" className="btn" onClick={restart}>
             重新开始
           </button>
-          <button type="button" className="btn btn--ghost" onClick={onExit}>
-            切换文档
-          </button>
+          <SettingsPanel />
         </div>
       </header>
 
@@ -202,7 +215,7 @@ export function PracticeView({ doc, fileName, warnings, onExit, onFinish }: Prac
 
       <StatsPanel stats={stats} paused={isPaused} pasteAttempts={state.pasteAttempts} />
 
-      <div ref={typingAreaRef}>
+      <div className="practice__stage" ref={typingAreaRef}>
         <TextViewport
           text={doc.text}
           pos={state.pos}
@@ -213,21 +226,15 @@ export function PracticeView({ doc, fileName, warnings, onExit, onFinish }: Prac
       </div>
 
       <footer className="practice__hint">
-        <span>
+        <span className="hint">
           <kbd>Backspace</kbd> 退格修正
         </span>
-        <span>
+        <span className="hint">
           {doc.bilingual ? '译文行与换行自动跳过' : '换行自动跳过'}，无需按 <kbd>Enter</kbd>
         </span>
-        <span>打错必须改正才能继续</span>
-        <span>点击打字区外暂停计时</span>
-        <span>
-          {finished
-            ? '已完成'
-            : isPaused
-              ? '已暂停：点击打字区并输入以继续'
-              : '输入任意字符开始计时'}
-        </span>
+        <span className="hint">打错必须改正才能继续</span>
+        <span className="hint">点击打字区外暂停计时</span>
+        <span className={`practice__status${isPaused ? ' practice__status--paused' : ''}`}>{statusText}</span>
       </footer>
 
       {toast !== null && (

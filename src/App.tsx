@@ -12,8 +12,9 @@ import {
 } from './domain/import/importFile';
 import { AccountPanel } from './ui/components/AccountPanel';
 import { FileDropZone } from './ui/components/FileDropZone';
+import { LibraryPanel } from './ui/components/LibraryPanel';
 import { PracticeView } from './ui/components/PracticeView';
-import { SettingsPanel } from './ui/components/SettingsPanel';
+import { SiteHeader } from './ui/components/SiteHeader';
 import { ValidationReport } from './ui/components/ValidationReport';
 
 export default function App(): JSX.Element {
@@ -119,8 +120,7 @@ export default function App(): JSX.Element {
 
   if (imported !== null) {
     return (
-      <div className="app">
-        <SettingsPanel />
+      <div className="app app--practice">
         <PracticeView
           doc={imported.doc}
           fileName={imported.fileName}
@@ -134,73 +134,80 @@ export default function App(): JSX.Element {
 
   return (
     <div className="app">
-      <SettingsPanel />
-      <header className="hero">
-        <p className="hero__badge">纯前端 · 本地处理 · 不上传文件</p>
-        <h1 className="hero__title">Finger</h1>
-        <p className="hero__subtitle">从语料库点选，或导入自己的 .txt / .md 文档，逐字符练习英文打字。</p>
-      </header>
+      <SiteHeader />
 
-      <main className="import">
-        <FileDropZone busy={busy} onFile={(file) => void handleFile(file)} />
-
-        <section className="library">
-          <div className="library__head">
-            <h2 className="library__title">语料库</h2>
-            <span className="library__meta">
-              {hasDatasetCorpus ? `datasets/ · ${libraryEntries.length} 篇` : `内置语料 · ${libraryEntries.length} 篇`}
-              ，点选即开始
-            </span>
-          </div>
-          <div className="library__list">
-            {libraryEntries.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                className="library__item"
-                disabled={busy}
-                onClick={() => void handleLibraryEntry(entry)}
-              >
-                <span className="library__name" title={entry.title}>
-                  {entry.title}
-                </span>
-                <span className="library__tag">{entry.source === 'datasets' ? 'datasets' : '内置'}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <div className="import__row">
-          <button type="button" className="btn btn--primary" onClick={handleSample}>
-            载入示例文档
-          </button>
-          <span className="import__tip">示例文档符合规范，可直接开始练习</span>
-        </div>
+      <main className="page">
+        <header className="page__head">
+          <h1 className="page__title">选择一篇，开始练习</h1>
+          <p className="page__sub">
+            选中语料即刻进入练习；也可以拖入自己的文档。英文逐字符比对，打错必须改正才能继续。
+          </p>
+        </header>
 
         <ValidationReport fileName={rejectedName} errors={errors} />
 
-        <AccountPanel
-          currentUser={currentUser}
-          records={records}
-          onRegister={handleRegister}
-          onLogin={handleLogin}
-          onLogout={handleLogout}
-        />
+        <div className="workspace">
+          <div className="workspace__main">
+            <LibraryPanel
+              entries={libraryEntries}
+              busy={busy}
+              sourceLabel={hasDatasetCorpus ? 'datasets/' : '内置语料'}
+              onPick={(entry) => void handleLibraryEntry(entry)}
+            />
+          </div>
 
-        <section className="spec">
-          <h2 className="spec__title">文档规范速查</h2>
+          <aside className="workspace__rail">
+            <section className="panel rail__card">
+              <h2 className="panel__title">从文件开始</h2>
+              <FileDropZone busy={busy} onFile={(file) => void handleFile(file)} />
+              <button type="button" className="btn btn--block" onClick={handleSample}>
+                载入示例文档
+              </button>
+              <p className="rail__hint">示例文档符合规范，可直接开始练习</p>
+            </section>
+
+            <AccountPanel
+              currentUser={currentUser}
+              records={records}
+              onRegister={handleRegister}
+              onLogin={handleLogin}
+              onLogout={handleLogout}
+            />
+          </aside>
+        </div>
+
+        <details className="panel spec">
+          <summary className="spec__summary">
+            文档规范速查
+            <span className="spec__hint">.txt / .md · ASCII · 50–20000 字符</span>
+          </summary>
           <ul className="spec__list">
-            <li>只接受 <code>.txt</code> / <code>.md</code>，UTF-8 编码，单文件 ≤ 1 MB。</li>
-            <li>纯英文文档只允许可打印 ASCII；Tab、中文标点、弯引号、em dash、NBSP 都会被拒绝并给出行列定位。</li>
-            <li>双语语料（英文行 + 中文译文行交替）自动识别：只打英文，中文与非 ASCII 字符仅显示、不计入统计。</li>
-            <li>段落之间最多 1 个空行；行尾不能有空格；单行 ≤ 200 字符（双语 ≤ 400）；可打字字符 ≤ 20000、≥ 50；双语文件 ≤ 1200 行。</li>
-            <li><code>.md</code> 支持：<code>#</code> 标题、段落、<code>-</code> 无序列表、<code>1.</code> 有序列表、<code>&gt;</code> 引用、围栏代码块、行内代码、强调、链接、自动链接、反斜杠转义。</li>
-            <li>链接只打显示文本，图片整张跳过，代码块原样逐行打字；表格 / HTML / front matter / 脚注 / 数学公式一律报错。</li>
+            <li>
+              只接受 <code>.txt</code> / <code>.md</code>，UTF-8 编码，单文件 ≤ 1 MB。
+            </li>
+            <li>
+              纯英文文档只允许可打印 ASCII；Tab、中文标点、弯引号、em dash、NBSP 都会被拒绝并给出行列定位。
+            </li>
+            <li>
+              双语语料（英文行 + 中文译文行交替）自动识别：只打英文，中文与非 ASCII 字符仅显示、不计入统计。
+            </li>
+            <li>
+              段落之间最多 1 个空行；行尾不能有空格；单行 ≤ 200 字符（双语 ≤ 400）；可打字字符 ≤ 20000、≥ 50；双语文件 ≤ 1200 行。
+            </li>
+            <li>
+              <code>.md</code> 支持：<code>#</code> 标题、段落、<code>-</code> 无序列表、<code>1.</code>{' '}
+              有序列表、<code>&gt;</code> 引用、围栏代码块、行内代码、强调、链接、自动链接、反斜杠转义。
+            </li>
+            <li>
+              链接只打显示文本，图片整张跳过，代码块原样逐行打字；表格 / HTML / front matter / 脚注 / 数学公式一律报错。
+            </li>
           </ul>
-        </section>
-      </main>
+        </details>
 
-      <footer className="footer">Keyboard-first · WPM 按「正确字符 / 5 / 分钟」计算</footer>
+        <footer className="footer">
+          Keyboard-first · WPM 按「正确字符 / 5 / 分钟」计算 · 文档只在浏览器内存中处理
+        </footer>
+      </main>
     </div>
   );
 }

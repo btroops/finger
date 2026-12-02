@@ -48,7 +48,7 @@ export function AccountPanel({
   };
 
   return (
-    <section className="account">
+    <section className="account panel">
       <div className="account__head">
         <h2 className="account__title">账号</h2>
         {currentUser === null ? (
@@ -96,7 +96,7 @@ export function AccountPanel({
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
             </label>
-            <button type="submit" className="btn btn--primary" disabled={busy}>
+            <button type="submit" className="btn btn--block" disabled={busy}>
               {mode === 'login' ? '登录' : '注册并登录'}
             </button>
           </form>

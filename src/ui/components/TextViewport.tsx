@@ -105,36 +105,39 @@ export function TextViewport({ text, pos, wrongAt, paused, typableLines }: TextV
 
   return (
     <div className={`viewport${paused ? ' viewport--paused' : ''}`} aria-live="off">
-      {lines.map((line, index) => {
-        if (line.text.length === 0) {
-          return (
-            <div key={line.start} className="line line--blank">
-              <span className="line__content">{'\u00a0'}</span>
-            </div>
-          );
-        }
-        if (typableLines[index] !== true) {
-          return (
-            <div key={line.start} className="line line--translation">
-              <span className="line__content">{line.text}</span>
-            </div>
-          );
-        }
+      {/* inner 负责「行宽」（正文约 68 字符），viewport 只负责滚动，两者分离才不会让长行横跨整屏 */}
+      <div className="viewport__inner">
+        {lines.map((line, index) => {
+          if (line.text.length === 0) {
+            return (
+              <div key={line.start} className="line line--blank">
+                <span className="line__content">{'\u00a0'}</span>
+              </div>
+            );
+          }
+          if (typableLines[index] !== true) {
+            return (
+              <div key={line.start} className="line line--translation">
+                <span className="line__content">{line.text}</span>
+              </div>
+            );
+          }
 
-        const end = line.start + line.text.length;
-        const state: LineState = pos >= end ? 'done' : index === activeIndex ? 'active' : 'todo';
-        const isActive = state === 'active';
-        return (
-          <div key={line.start} ref={isActive ? activeRef : undefined}>
-            <TypingLine
-              text={line.text}
-              state={state}
-              caret={isActive ? pos - line.start : -1}
-              wrong={isActive && wrongAt === pos}
-            />
-          </div>
-        );
-      })}
+          const end = line.start + line.text.length;
+          const state: LineState = pos >= end ? 'done' : index === activeIndex ? 'active' : 'todo';
+          const isActive = state === 'active';
+          return (
+            <div key={line.start} ref={isActive ? activeRef : undefined}>
+              <TypingLine
+                text={line.text}
+                state={state}
+                caret={isActive ? pos - line.start : -1}
+                wrong={isActive && wrongAt === pos}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
