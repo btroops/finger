@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createEngineState,
+  elapsedMs,
+  engineReducer,
+  type EngineState,
+} from '../src/domain/typing/engine';
+import { computeStats } from '../src/domain/typing/stats';
+
+const TEXT = 'abc\ndef';
+
+function typeChars(state: EngineState, chars: string, now: number): EngineState {
+  let next = state;
+  for (const char of chars) {
+    next = engineReducer(next, { type: 'type', char, now });
+  }
+  return next;
+}
+
+describe('逐字符比对 · 命中', () => {
+  it('正确字符使位置前移，并自动跳过换行', () => {
+    const state = typeChars(createEngineState(TEXT), 'abc', 1_000);
+    expect(state.pos).toBe(4);
+    expect(state.status).toBe('running');
+    expect(state.startedAt).toBe(1_000);
+    expect(state.mistakes).toBe(0);
+    expect(state.wrongAt).toBeNull();
+  });
+
+  it('大小写敏感：A 与 a 不相等', () => {
+    const state = typeChars(createEngineState('A'), 'a', 1_000);
+    expect(state.pos).toBe(0);
+    expect(state.mistakes).toBe(1);
+  });
+
+  it('标点必须一致', () => {
+    const state = typeChars(createEngineState('End.'), 'End,', 1_000);
+    expect(state.pos).toBe(3);
+    expect(state.mistakes).toBe(1);
+  });
+});
+
+describe('逐字符比对 · 失配（阻断式）', () => {
+  it('打错时光标不前进，错误数 +1，并标记出错位置', () => {
+    const state = typeChars(createEngineState(TEXT), 'ax', 1_000);
+    expect(state.pos).toBe(1);
+    expect(state.mistakes).toBe(1);
+    expect(state.wrongAt).toBe(1);
+  });
+
+  it('改正后清除错误标记，但错误数保留', () => {
+    let state = typeChars(createEngineState(TEXT), 'ax', 1_000);
+    state = typeChars(state, 'b', 1_000);
+    expect(state.pos).toBe(2);
+    expect(state.wrongAt).toBeNull();
+    expect(state.mistakes).toBe(1);
+  });
+
+  it('同一位置连续按错多次会累计', () => {
+    const state = typeChars(createEngineState(TEXT), 'aXXX', 1_000);
+    expect(state.pos).toBe(1);
+    expect(state.mistakes).toBe(3);
+  });
+
+  it('多字符输入（死键 / 输入法）被忽略', () => {
+    const state = engineReducer(createEngineState(TEXT), { type: 'type', char: 'ab', now: 1_000 });
+    expect(state.pos).toBe(0);
+    expect(state.mistakes).toBe(0);
+  });
+});
+
+describe('逐字符比对 · 退格', () => {
+  it('退格回退一个可见字符', () => {
+    let state = typeChars(createEngineState(TEXT), 'abcd', 1_000);
+    expect(state.pos).toBe(5);
+    state = engineReducer(state, { type: 'backspace', now: 1_100 });
+    expect(state.pos).toBe(4);
+    expect(state.backspaces).toBe(1);
+  });
+
+  it('退格跨行时不落在换行符上', () => {
+    let state = typeChars(createEngineState(TEXT), 'abc', 1_000);
+    expect(state.pos).toBe(4);
+    state = engineReducer(state, { type: 'backspace', now: 1_100 });
+    expect(state.pos).toBe(2);
+    expect(TEXT[state.pos]).toBe('c');
+  });
+
+  it('在起点退格不会越界', () => {
+    const state = engineReducer(createEngineState(TEXT), { type: 'backspace', now: 1 });
+    expect(state.pos).toBe(0);
+    expect(state.backspaces).toBe(0);
+  });
+
+  it('退格不回滚错误数', () => {
+    let state = typeChars(createEngineState(TEXT), 'ax', 1_000);
+    state = engineReducer(state, { type: 'backspace', now: 1_100 });
+    state = engineReducer(state, { type: 'backspace', now: 1_100 });
+    expect(state.pos).toBe(0);
+    expect(state.mistakes).toBe(1);
+  });
+});
+
+describe('逐字符比对 · 完成', () => {
+  it('输入最后一个字符后进入 finished', () => {
+    const state = typeChars(createEngineState(TEXT), 'abcdef', 1_000);
+    expect(state.status).toBe('finished');
+    expect(state.pos).toBe(TEXT.length);
+    expect(state.finishedAt).toBe(1_000);
+  });
+
+  it('完成后不再接受输入', () => {
+    const finished = typeChars(createEngineState(TEXT), 'abcdef', 1_000);
+    const after = typeChars(finished, 'x', 2_000);
+    expect(after).toBe(finished);
+  });
+});
+
+describe('计时与暂停', () => {
+  it('暂停时长不计入有效耗时', () => {
+    let state = typeChars(createEngineState(TEXT), 'a', 1_000);
+    state = engineReducer(state, { type: 'pause', now: 3_000 });
+    state = engineReducer(state, { type: 'resume', now: 8_000 });
+    state = typeChars(state, 'b', 9_000);
+    expect(elapsedMs(state, 9_000)).toBe(3_000);
+  });
+
+  it('暂停期间按键被忽略', () => {
+    let state = typeChars(createEngineState(TEXT), 'a', 1_000);
+    state = engineReducer(state, { type: 'pause', now: 2_000 });
+    const posBefore = state.pos;
+    state = typeChars(state, 'b', 2_100);
+    expect(state.pos).toBe(posBefore);
+    expect(state.mistakes).toBe(0);
+  });
+
+  it('未开始时耗时为 0', () => {
+    expect(elapsedMs(createEngineState(TEXT), 10_000)).toBe(0);
+  });
+});
+
+describe('统计口径', () => {
+  it('准确率 = 正确字符 / (正确字符 + 错误击键)', () => {
+    let state = createEngineState('abcdef');
+    state = typeChars(state, 'abx', 1_000);
+    const stats = computeStats(state, 61_000);
+    expect(stats.typedChars).toBe(2);
+    expect(stats.mistakes).toBe(1);
+    expect(stats.accuracy).toBeCloseTo(2 / 3, 5);
+    expect(stats.elapsedMs).toBe(60_000);
+    expect(stats.wpm).toBeCloseTo(2 / 5, 5);
+  });
+
+  it('WPM = 正确字符 / 5 / 分钟', () => {
+    let state = createEngineState('a'.repeat(250));
+    state = typeChars(state, 'a'.repeat(249), 1_000);
+    state = engineReducer(state, { type: 'type', char: 'a', now: 61_000 });
+    const stats = computeStats(state, 61_000);
+    expect(stats.typedChars).toBe(250);
+    expect(stats.wpm).toBeCloseTo(50, 5);
+    expect(stats.accuracy).toBe(1);
+    expect(stats.finished).toBe(true);
+  });
+
+  it('进度按可见字符计算，不含换行', () => {
+    let state = createEngineState(TEXT);
+    state = typeChars(state, 'abc', 1_000);
+    const stats = computeStats(state, 2_000);
+    expect(stats.totalChars).toBe(6);
+    expect(stats.progress).toBeCloseTo(3 / 6, 5);
+  });
+
+  it('粘贴尝试会被计数', () => {
+    let state = createEngineState(TEXT);
+    state = engineReducer(state, { type: 'paste-blocked' });
+    state = engineReducer(state, { type: 'paste-blocked' });
+    expect(state.pasteAttempts).toBe(2);
+    expect(computeStats(state, 1).pasteAttempts).toBe(2);
+  });
+
+  it('reset 清空所有状态', () => {
+    let state = typeChars(createEngineState(TEXT), 'ax', 1_000);
+    state = engineReducer(state, { type: 'reset', text: 'new text' });
+    expect(state.text).toBe('new text');
+    expect(state.pos).toBe(0);
+    expect(state.mistakes).toBe(0);
+    expect(state.status).toBe('idle');
+    expect(state.startedAt).toBeNull();
+  });
+});

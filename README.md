@@ -1,0 +1,124 @@
+# Finger · 英文打字练习
+
+一个纯前端的英文打字练习应用：导入符合规范的 `.txt` / `.md` 文档，逐字符敲出来，
+实时得到 WPM、准确率、错误数与耗时。没有后端，文件不会离开浏览器。
+
+```
+导入文档 → 校验 → 解析成「可打字文本」→ 逐字符比对 → 统计
+```
+
+## 环境要求
+
+| 项目 | 版本 |
+| --- | --- |
+| Node.js | 22 LTS（`.nvmrc` 已固定为 `22`） |
+| 包管理器 | npm（随 Node 提供） |
+
+本项目使用 **nvm** 管理 Node 版本：
+
+```bash
+cd finger
+nvm install 22      # 首次
+nvm use             # 读取 .nvmrc，自动切到 22
+node -v             # 期望 v22.x
+```
+
+## 安装与运行
+
+```bash
+npm install         # 安装依赖
+npm run dev         # 开发服务器，默认 http://localhost:5173
+```
+
+其它脚本：
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 启动 Vite 开发服务器（监听 0.0.0.0，便于手机同网段访问） |
+| `npm run typecheck` | `tsc --noEmit`，strict 模式全量检查 |
+| `npm test` | Vitest 跑全部单元测试（96 个用例） |
+| `npm run test:watch` | 监视模式跑测试 |
+| `npm run build` | 先 typecheck，再产出 `dist/` |
+| `npm run preview` | 本地预览 `dist/` |
+
+## 快速上手
+
+1. `nvm use && npm install && npm run dev`
+2. 打开页面，点「载入示例文档」，或把 `samples/valid-basic.md` 拖进虚线框；
+3. 直接开始敲键盘——输入正确变绿，输入错误标红并且**光标不会前进**，必须退格改正；
+4. 敲完最后一行弹出总结（WPM / 准确率 / 错误数 / 耗时）。
+
+`samples/` 里还有 3 个合规样例和 5 个故意不合规的样例，可用来观察错误报告长什么样。
+
+## 文档规范
+
+完整规范见 [`docs/document-format-spec.md`](docs/document-format-spec.md)；面向内容作者的用户版见
+[`docs/input-authoring-guide.md`](docs/input-authoring-guide.md)（含 4 个可复制模板与提交前自检清单）。
+核心要点：
+
+- 只接受 `.txt` / `.md`，UTF-8，≤ 1 MiB；
+- 只允许可打印 ASCII + 换行：Tab、中文标点、弯引号、em dash、NBSP 全部拒绝并给出行列定位与替换建议；
+- 段落之间最多 1 个空行，行尾不能有空格，单行 ≤ 200 字符，全文 50 ~ 20,000 字符；
+- `.md` 采用**白名单**语法：标题、段落、`-` 列表、`1.` 列表、引用、围栏代码块、行内代码、强调、链接、自动链接、转义；
+  表格 / HTML / front matter / 脚注 / 公式 / 任务列表等一律报错；
+- 链接只保留显示文本，图片整张跳过，代码块原样逐行打字。
+
+## 目录结构
+
+```
+finger/
+├─ docs/document-format-spec.md   # 文档格式规范 v0.1
+├─ docs/input-authoring-guide.md  # 用户版编写指南（模板 / 报错对照 / 自检清单）
+├─ samples/                       # 合规 / 不合规样例
+├─ src/
+│  ├─ domain/                     # 纯 TypeScript，零 React 依赖，可单测
+│  │  ├─ constants.ts             # 限额与错误码
+│  │  ├─ errors.ts                # DocError 结构与排序
+│  │  ├─ import/                  # 扩展名 / UTF-8 解码 / 导入流水线
+│  │  ├─ validate/                # 字符白名单、结构规则、文档校验
+│  │  ├─ parse/                   # Markdown 子集 / 纯文本 → 打字文本
+│  │  └─ typing/                  # 打字引擎（纯 reducer）与统计
+│  ├─ ui/                         # React 组件与格式化函数
+│  ├─ App.tsx                     # 导入页 ↔ 练习页
+│  ├─ main.tsx
+│  └─ styles/global.css
+└─ tests/                         # Vitest（node + jsdom）
+```
+
+分层原则：`domain/` 不 import 任何 React，UI 只消费 `domain/` 的纯函数与 reducer。
+因此打字逻辑、校验逻辑、解析逻辑都能脱离浏览器单测。
+
+## 测试与验收
+
+```bash
+npm run typecheck   # 0 error
+npm test            # 96 passed
+npm run build       # dist/ 产出成功
+```
+
+测试覆盖的关键点：
+
+| 测试文件 | 覆盖内容 |
+| --- | --- |
+| `tests/validateDocument.test.ts` | 扩展名、UTF-8 解码、字符白名单、行尾空格、连续空行、篇幅上下限、错误排序 |
+| `tests/parse.test.ts` | Markdown 块级 / 行内子集、白名单报错、纯文本解析、黄金样例逐字符断言 |
+| `tests/engine.test.ts` | 逐字符比对、阻断式错误、退格跨行、换行跳过、暂停计时、WPM / 准确率公式 |
+| `tests/import.test.ts` | 导入流水线各分支（扩展名、编码、空文件、非法字符） |
+| `tests/samples.test.ts` | `samples/` 下每个样例的预期结果 |
+| `tests/app.test.tsx` | jsdom 渲染真实交互：导入 → 高亮 → 打错标红 → 拦截粘贴 → 重新开始 → 报告错误定位 |
+
+手工验收清单：
+
+- [ ] 拖入 `samples/valid-basic.md` 能进入练习页；
+- [ ] 打对变色、打错标红且光标不动，退格后恢复；
+- [ ] 行末按 Enter 无副作用，自动跳到下一行；
+- [ ] 粘贴 / 拖入文本被拦截并提示，粘贴次数 +1；
+- [ ] 切到别的窗口自动暂停，回来后继续计时；
+- [ ] 导入 `samples/invalid-*.md` 均被拒绝，并给出 `E007` / `E008` / `E012` / `E013` 的具体定位。
+
+## 已知限制
+
+- 文档只存在内存中，刷新即丢失；
+- 仅支持英文（可打印 ASCII），不支持中文或多语种；
+- 列表最多 2 层嵌套，不支持表格、HTML、公式；
+- 不做自动修复：所有修改请在源文件里完成。
