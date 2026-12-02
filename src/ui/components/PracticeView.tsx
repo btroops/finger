@@ -23,6 +23,14 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
   const [now, setNow] = useState<number>(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const typingAreaRef = useRef<HTMLDivElement | null>(null);
+  /** 点击打字区后，由下一次按键恢复计时；单纯点击不恢复。 */
+  const resumeOnNextKey = useRef(false);
+
+  const pauseTimer = useCallback((): void => {
+    resumeOnNextKey.current = false;
+    dispatch({ type: 'pause', now: Date.now() });
+  }, []);
 
   const showToast = useCallback((message: string): void => {
     setToast(message);
@@ -63,7 +71,12 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
       }
       if (event.key.length === 1) {
         event.preventDefault();
-        dispatch({ type: 'type', char: event.key, now: Date.now() });
+        const now = Date.now();
+        if (resumeOnNextKey.current) {
+          resumeOnNextKey.current = false;
+          dispatch({ type: 'resume', now });
+        }
+        dispatch({ type: 'type', char: event.key, now });
       }
     };
 
@@ -96,23 +109,34 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
     };
   }, [showToast]);
 
-  // 失焦暂停计时，回来继续
+  // 点击打字区外暂停；点回打字区只做标记，等下一次按键才恢复计时。
   useEffect(() => {
-    const pause = (): void => dispatch({ type: 'pause', now: Date.now() });
-    const resume = (): void => dispatch({ type: 'resume', now: Date.now() });
-    const onVisibility = (): void => {
-      if (document.visibilityState === 'hidden') pause();
-      else resume();
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target;
+      const inside =
+        target instanceof Node && typingAreaRef.current !== null && typingAreaRef.current.contains(target);
+      if (inside) {
+        resumeOnNextKey.current = true;
+      } else {
+        pauseTimer();
+      }
     };
-    window.addEventListener('blur', pause);
-    window.addEventListener('focus', resume);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [pauseTimer]);
+
+  // 窗口失焦 / 页面隐藏也暂停；回来后同样需要点击打字区并输入才继续。
+  useEffect(() => {
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') pauseTimer();
+    };
+    window.addEventListener('blur', pauseTimer);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('blur', pause);
-      window.removeEventListener('focus', resume);
+      window.removeEventListener('blur', pauseTimer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [pauseTimer]);
 
   useEffect(
     () => () => {
@@ -122,6 +146,7 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
   );
 
   const restart = useCallback((): void => {
+    resumeOnNextKey.current = false;
     dispatch({ type: 'reset', text: doc.text, typable: doc.typable });
     setNow(Date.now());
   }, [doc.text]);
@@ -159,13 +184,15 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
 
       <StatsPanel stats={stats} paused={isPaused} pasteAttempts={state.pasteAttempts} />
 
-      <TextViewport
-        text={doc.text}
-        pos={state.pos}
-        wrongAt={state.wrongAt}
-        paused={isPaused}
-        typableLines={doc.typableLines}
-      />
+      <div ref={typingAreaRef}>
+        <TextViewport
+          text={doc.text}
+          pos={state.pos}
+          wrongAt={state.wrongAt}
+          paused={isPaused}
+          typableLines={doc.typableLines}
+        />
+      </div>
 
       <footer className="practice__hint">
         <span>
@@ -175,7 +202,14 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
           {doc.bilingual ? '译文行与换行自动跳过' : '换行自动跳过'}，无需按 <kbd>Enter</kbd>
         </span>
         <span>打错必须改正才能继续</span>
-        <span>{finished ? '已完成' : isPaused ? '已暂停（窗口失焦）' : '输入任意字符开始计时'}</span>
+        <span>点击打字区外暂停计时</span>
+        <span>
+          {finished
+            ? '已完成'
+            : isPaused
+              ? '已暂停：点击打字区并输入以继续'
+              : '输入任意字符开始计时'}
+        </span>
       </footer>
 
       {toast !== null && (

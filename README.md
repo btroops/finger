@@ -36,7 +36,7 @@ npm run dev         # 开发服务器，默认 http://localhost:5173
 | --- | --- |
 | `npm run dev` | 启动 Vite 开发服务器（监听 0.0.0.0，便于手机同网段访问） |
 | `npm run typecheck` | `tsc --noEmit`，strict 模式全量检查 |
-| `npm test` | Vitest 跑全部单元测试（111 个用例） |
+| `npm test` | Vitest 跑全部单元测试（113 个用例） |
 | `npm run test:watch` | 监视模式跑测试 |
 | `npm run build` | 先 typecheck，再产出 `dist/` |
 | `npm run preview` | 本地预览 `dist/` |
@@ -49,6 +49,7 @@ npm run dev         # 开发服务器，默认 http://localhost:5173
 4. 敲完最后一行弹出总结（WPM / 准确率 / 错误数 / 耗时）。
 
 右上角「设置」可切换深色 / 浅色主题，并在 14–22px 间调整打字区字号；选择保存在浏览器本地。
+点击打字区外（或切走窗口）会暂停计时；点回打字区并输入第一个字符后才继续，单纯点击不会恢复。
 
 `samples/` 里还有 3 个合规样例和 5 个故意不合规的样例，可用来观察错误报告长什么样。
 
@@ -96,7 +97,7 @@ finger/
 
 ```bash
 npm run typecheck   # 0 error
-npm test            # 111 passed
+npm test            # 113 passed
 npm run build       # dist/ 产出成功
 ```
 
@@ -113,6 +114,7 @@ npm run build       # dist/ 产出成功
 | `tests/library.test.ts` | 语料库扫描排序、`datasets/` 缺失时回退内置语料 |
 | `tests/bilingual.test.tsx` | 双语识别、译文不参与输入与统计、35 份真实语料全部可导入 |
 | `tests/settings.test.tsx` | 主题切换、字号上下限与 localStorage 持久化 |
+| `tests/pause.test.tsx` | 点击外部暂停、点回打字区后由按键恢复、失焦不自动恢复 |
 
 手工验收清单：
 
