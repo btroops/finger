@@ -1,6 +1,8 @@
 import { useCallback, useState, type JSX } from 'react';
 import sampleMarkdown from '../samples/valid-basic.md?raw';
+import { currentUsername, login, logout, register } from './data/accounts';
 import { libraryEntries, hasDatasetCorpus, type LibraryEntry } from './data/library';
+import { loadRecords, saveRecord, type PracticeRecord, type PracticeRecordInput } from './data/records';
 import { makeError, type DocError } from './domain/errors';
 import {
   importFile,
@@ -8,6 +10,7 @@ import {
   type ImportOutcome,
   type ImportedDocument,
 } from './domain/import/importFile';
+import { AccountPanel } from './ui/components/AccountPanel';
 import { FileDropZone } from './ui/components/FileDropZone';
 import { PracticeView } from './ui/components/PracticeView';
 import { SettingsPanel } from './ui/components/SettingsPanel';
@@ -18,6 +21,47 @@ export default function App(): JSX.Element {
   const [errors, setErrors] = useState<readonly DocError[]>([]);
   const [rejectedName, setRejectedName] = useState<string>('');
   const [busy, setBusy] = useState(false);
+  const [currentUser, setCurrentUser] = useState<string | null>(() => currentUsername());
+  const [records, setRecords] = useState<readonly PracticeRecord[]>(() => {
+    const username = currentUsername();
+    return username === null ? [] : loadRecords(username);
+  });
+
+  const handleAccountResult = useCallback(
+    (result: Awaited<ReturnType<typeof register>>): string | null => {
+      if (!result.ok) return result.error;
+      setCurrentUser(result.username);
+      setRecords(loadRecords(result.username));
+      return null;
+    },
+    [],
+  );
+
+  const handleRegister = useCallback(
+    async (username: string, password: string): Promise<string | null> =>
+      handleAccountResult(await register(username, password)),
+    [handleAccountResult],
+  );
+
+  const handleLogin = useCallback(
+    async (username: string, password: string): Promise<string | null> =>
+      handleAccountResult(await login(username, password)),
+    [handleAccountResult],
+  );
+
+  const handleLogout = useCallback((): void => {
+    logout();
+    setCurrentUser(null);
+    setRecords([]);
+  }, []);
+
+  const handleFinish = useCallback(
+    (input: PracticeRecordInput): void => {
+      if (currentUser === null) return;
+      setRecords(saveRecord(currentUser, input));
+    },
+    [currentUser],
+  );
 
   const applyOutcome = useCallback((outcome: ImportOutcome): void => {
     if (outcome.ok) {
@@ -82,6 +126,7 @@ export default function App(): JSX.Element {
           fileName={imported.fileName}
           warnings={imported.warnings}
           onExit={handleExit}
+          onFinish={handleFinish}
         />
       </div>
     );
@@ -133,6 +178,14 @@ export default function App(): JSX.Element {
         </div>
 
         <ValidationReport fileName={rejectedName} errors={errors} />
+
+        <AccountPanel
+          currentUser={currentUser}
+          records={records}
+          onRegister={handleRegister}
+          onLogin={handleLogin}
+          onLogout={handleLogout}
+        />
 
         <section className="spec">
           <h2 className="spec__title">文档规范速查</h2>

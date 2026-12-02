@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type JSX } from 'react';
+import type { PracticeRecordInput } from '../../data/records';
 import { computeStats } from '../../domain/typing/stats';
 import { createEngineState, engineReducer } from '../../domain/typing/engine';
 import type { TypingDoc } from '../../domain/parse/types';
@@ -11,12 +12,13 @@ interface PracticeViewProps {
   readonly fileName: string;
   readonly warnings: readonly string[];
   readonly onExit: () => void;
+  readonly onFinish?: (record: PracticeRecordInput) => void;
 }
 
 const TICK_INTERVAL_MS = 200;
 const TOAST_DURATION_MS = 2600;
 
-export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewProps): JSX.Element {
+export function PracticeView({ doc, fileName, warnings, onExit, onFinish }: PracticeViewProps): JSX.Element {
   const [state, dispatch] = useReducer(engineReducer, doc, (current) =>
     createEngineState(current.text, current.typable),
   );
@@ -26,6 +28,8 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
   const typingAreaRef = useRef<HTMLDivElement | null>(null);
   /** 点击打字区后，由下一次按键恢复计时；单纯点击不恢复。 */
   const resumeOnNextKey = useRef(false);
+  /** 完成时只上报一次记录，避免定时刷新导致重复保存。 */
+  const finishRecorded = useRef(false);
 
   const pauseTimer = useCallback((): void => {
     resumeOnNextKey.current = false;
@@ -147,6 +151,7 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
 
   const restart = useCallback((): void => {
     resumeOnNextKey.current = false;
+    finishRecorded.current = false;
     dispatch({ type: 'reset', text: doc.text, typable: doc.typable });
     setNow(Date.now());
   }, [doc.text]);
@@ -154,6 +159,19 @@ export function PracticeView({ doc, fileName, warnings, onExit }: PracticeViewPr
   const stats = computeStats(state, now);
   const isPaused = state.pausedAt !== null;
   const finished = state.status === 'finished';
+
+  useEffect(() => {
+    if (!finished || finishRecorded.current) return;
+    finishRecorded.current = true;
+    onFinish?.({
+      fileName,
+      wpm: stats.wpm,
+      accuracy: stats.accuracy,
+      mistakes: stats.mistakes,
+      elapsedMs: stats.elapsedMs,
+      typedChars: stats.typedChars,
+    });
+  }, [finished, fileName, stats, onFinish]);
 
   return (
     <div className="practice">
