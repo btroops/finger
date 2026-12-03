@@ -5,6 +5,8 @@
  * 这不是可用于重要密码的安全认证，请勿在多用户共用设备上使用。
  */
 
+import { fnv1a } from './hash';
+
 export interface Account {
   readonly username: string;
   readonly salt: string;
@@ -31,15 +33,6 @@ function readAccounts(): Account[] {
 
 function writeAccounts(accounts: readonly Account[]): void {
   window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-}
-
-function fnv1a(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, '0');
 }
 
 async function digest(text: string): Promise<string> {

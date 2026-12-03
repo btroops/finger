@@ -188,3 +188,68 @@ describe('统计口径', () => {
     expect(state.startedAt).toBeNull();
   });
 });
+
+describe('从中间开始 / 续打', () => {
+  it('起点之前的字符不可退格，也不会被重复计入', () => {
+    let state = createEngineState('abcdef', undefined, { startPos: 3 });
+    expect(state.pos).toBe(3);
+    expect(state.startPos).toBe(3);
+
+    state = engineReducer(state, { type: 'backspace', now: 1_000 });
+    expect(state.pos).toBe(3);
+    expect(state.backspaces).toBe(0);
+  });
+
+  it('起点落在换行上时吸附到下一个可输入字符', () => {
+    const state = createEngineState(TEXT, undefined, { startPos: 3 });
+    expect(state.pos).toBe(4);
+    expect(TEXT[state.pos]).toBe('d');
+  });
+
+  it('统计数据只算本次会话，进度仍按整篇位置换算', () => {
+    let state = createEngineState('abcdef', undefined, {
+      startPos: 3,
+      mistakes: 2,
+      elapsedMs: 30_000,
+      carriedChars: 40,
+    });
+    state = typeChars(state, 'd', 31_000);
+    state = typeChars(state, 'e', 45_000);
+    state = typeChars(state, 'f', 61_000);
+
+    const stats = computeStats(state, 61_000);
+    expect(stats.typedChars).toBe(43);
+    expect(stats.reachedChars).toBe(6);
+    expect(stats.totalChars).toBe(6);
+    expect(stats.progress).toBe(1);
+    expect(stats.mistakes).toBe(2);
+    expect(stats.elapsedMs).toBe(60_000);
+    expect(stats.wpm).toBeCloseTo(43 / 5, 5);
+  });
+
+  it('续打时耗时叠加上次的累计时长', () => {
+    const resumed = createEngineState('abcdef', undefined, { elapsedMs: 60_000 });
+    expect(elapsedMs(resumed, 10_000)).toBe(60_000);
+
+    const typed = typeChars(resumed, 'a', 61_000);
+    expect(elapsedMs(typed, 121_000)).toBe(120_000);
+  });
+
+  it('reset 可以带起点重新开始，错误与耗时清零', () => {
+    let state = typeChars(createEngineState('abcdef'), 'ab', 1_000);
+    state = engineReducer(state, { type: 'reset', text: 'abcdef', start: { startPos: 4 } });
+
+    expect(state.pos).toBe(4);
+    expect(state.startPos).toBe(4);
+    expect(state.mistakes).toBe(0);
+    expect(state.status).toBe('idle');
+    expect(elapsedMs(state, 5_000)).toBe(0);
+  });
+
+  it('在起点处就打完会直接进入 finished', () => {
+    const state = createEngineState('abc', undefined, { startPos: 2 });
+    const stats = computeStats(typeChars(state, 'c', 1_000), 2_000);
+    expect(stats.finished).toBe(true);
+    expect(stats.typedChars).toBe(1);
+  });
+});

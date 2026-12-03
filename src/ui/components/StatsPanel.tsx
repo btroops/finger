@@ -40,7 +40,7 @@ export function StatsPanel({ stats, paused, pasteAttempts }: StatsPanelProps): J
         <Stat label="错误" value={String(stats.mistakes)} hint="累计" />
         <Stat
           label="已输入"
-          value={`${stats.typedChars} / ${stats.totalChars}`}
+          value={`${stats.reachedChars} / ${stats.totalChars}`}
           hint={formatPercent(stats.progress, 0)}
         />
         <Stat label="耗时" value={formatDuration(stats.elapsedMs)} />

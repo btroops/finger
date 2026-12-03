@@ -31,8 +31,8 @@ export function SummaryDialog({ stats, onRestart, onExit }: SummaryDialogProps):
             <span className="summary__value">{stats.mistakes}</span>
           </div>
           <div className="summary__item">
-            <span className="summary__label">字符数</span>
-            <span className="summary__value">{stats.totalChars}</span>
+            <span className="summary__label">已打字符</span>
+            <span className="summary__value">{stats.typedChars}</span>
           </div>
           <div className="summary__item">
             <span className="summary__label">退格次数</span>

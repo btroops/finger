@@ -367,6 +367,17 @@ kbd {
   color: var(--ink-4);
 }
 
+/* 进度标记：蓝色 = 还能接着打，绿色 = 这篇已经打完 */
+.tag--progress {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tag--done {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1311,6 +1322,153 @@ kbd {
   margin-top: 22px;
 }
 
+/* 7.1 起点选择：段落清单比滑块更贴近「我想从第 12 段开始」这种需求 */
+.picker {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(82vh, 760px);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.picker__head {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: 20px 22px 14px;
+}
+
+.picker__title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 650;
+}
+
+.picker__sub {
+  max-width: 46ch;
+  margin: 6px 0 0;
+  color: var(--ink-4);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.picker__close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.picker__close:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.picker__list {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line-2);
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.picker__item {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.picker__item:hover,
+.picker__item:focus-visible {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.picker__item--active,
+.picker__item--active:hover,
+.picker__item--active:focus-visible {
+  background: var(--accent-softer);
+  color: var(--accent);
+}
+
+.picker__index {
+  color: var(--ink-4);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker__item--active .picker__index {
+  color: inherit;
+}
+
+.picker__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker__percent {
+  color: var(--ink-4);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker__now {
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+
+.picker__foot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 12px 22px;
+  border-top: 1px solid var(--line-2);
+  background: var(--surface-2);
+}
+
+.picker__hint {
+  color: var(--ink-4);
+  font-size: 11.5px;
+}
+
 .toast {
   position: fixed;
   bottom: 28px;
@@ -1567,6 +1725,24 @@ kbd {
 
   .practice__status {
     margin-left: 0;
+  }
+
+  /* 工具栏多了一个按钮，缩小内边距保证一行放得下 */
+  .practice__actions .btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .picker__head {
+    padding: 16px 16px 12px;
+  }
+
+  .picker__list {
+    max-height: 56vh;
+  }
+
+  .picker__foot {
+    padding: 10px 16px;
   }
 
   .summary__grid {
