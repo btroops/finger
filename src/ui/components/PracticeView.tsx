@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type JSX } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import {
   GUEST_SCOPE,
   clearProgress,
@@ -7,7 +17,7 @@ import {
   saveProgress,
 } from '../../data/progress';
 import type { PracticeRecordInput } from '../../data/records';
-import { countTypingCharsBefore } from '../../domain/parse/buildDoc';
+import { countTypingChars, countTypingCharsBefore } from '../../domain/parse/buildDoc';
 import type { TypingDoc } from '../../domain/parse/types';
 import {
   createEngineState,
@@ -16,8 +26,10 @@ import {
   nextTypable,
   type EngineStart,
 } from '../../domain/typing/engine';
+import { isSkippableSymbol, typableLinesOf } from '../../domain/typing/inputRules';
 import { paragraphOfPosition, startPoints, type StartPoint } from '../../domain/typing/startPoints';
 import { computeStats } from '../../domain/typing/stats';
+import { setMaskEnglish, usePreferences } from '../preferences';
 import { SettingsPanel } from './SettingsPanel';
 import { StartPickerDialog } from './StartPickerDialog';
 import { StatsPanel } from './StatsPanel';
@@ -85,19 +97,29 @@ export function PracticeView({
   const scope = progressScope ?? GUEST_SCOPE;
   const docKey = progressKey ?? fileDocKey(fileName, doc.text);
 
+  const preferences = usePreferences();
+  const rules = preferences.inputRules;
+
   const points = useMemo(() => startPoints(doc), [doc]);
   const resume = useMemo(() => resolveResume(doc, points, loadProgress(scope, docKey)), [doc, points, scope, docKey]);
 
   const [state, dispatch] = useReducer(engineReducer, resume, (start) =>
-    createEngineState(doc.text, doc.typable, start?.start),
+    createEngineState(doc.text, doc.typable, { ...start?.start, rules }),
   );
   const [now, setNow] = useState<number>(() => Date.now());
   const [toast, setToast] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  /** 双语遮挡模式下按住「查看原文」时的临时揭示 */
+  const [peeking, setPeeking] = useState(false);
   const toastTimer = useRef<number | null>(null);
   const typingAreaRef = useRef<HTMLDivElement | null>(null);
   /** 点击打字区后，由下一次按键恢复计时；单纯点击不恢复。 */
   const resumeOnNextKey = useRef(false);
+  /** 键盘回调注册一次，规则变化通过 ref 读取，避免重新绑定监听 */
+  const rulesRef = useRef(rules);
+  rulesRef.current = rules;
+  /** 标点提示每次会话只说一次 */
+  const symbolHinted = useRef(false);
   /** 完成时只上报一次记录，避免定时刷新导致重复保存。 */
   const finishRecorded = useRef(false);
   /** 弹层打开时屏蔽逐字输入，免得空格 / 退格作用到背后的正文。 */
@@ -109,6 +131,31 @@ export function PracticeView({
   useEffect(() => {
     modalOpen.current = pickerOpen;
   }, [pickerOpen]);
+
+  // 设置里改了输入规则：立刻在当前会话生效，已打的字符、错误数与耗时都接上，
+  // 不因为切换开关而把进度清零。
+  const appliedRules = useRef(rules);
+  useEffect(() => {
+    if (appliedRules.current === rules) return;
+    appliedRules.current = rules;
+    if (state.status === 'finished') return;
+
+    const at = Date.now();
+    dispatch({
+      type: 'reset',
+      text: doc.text,
+      typable: doc.typable,
+      start: {
+        startPos: state.pos,
+        mistakes: state.mistakes,
+        backspaces: state.backspaces,
+        elapsedMs: elapsedMs(state, at),
+        carriedChars: computeStats(state, at).typedChars,
+        rules,
+      },
+    });
+    setNow(at);
+  }, [rules, state, doc.text, doc.typable]);
 
   const pauseTimer = useCallback((): void => {
     resumeOnNextKey.current = false;
@@ -155,6 +202,15 @@ export function PracticeView({
       }
       if (event.key.length === 1) {
         event.preventDefault();
+        // 符号免输入：用户按了标点直接忽略，不计错误、不推进光标；
+        // 本次会话第一次误按时提示一次，免得以为键盘失灵。
+        if (rulesRef.current.skipSymbols && isSkippableSymbol(event.key)) {
+          if (!symbolHinted.current) {
+            symbolHinted.current = true;
+            showToast('标点符号无需输入，系统已自动跳过');
+          }
+          return;
+        }
         const now = Date.now();
         if (resumeOnNextKey.current) {
           resumeOnNextKey.current = false;
@@ -166,7 +222,7 @@ export function PracticeView({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [showToast]);
 
   // 粘贴与拖拽：拦截 + 明确提示
   useEffect(() => {
@@ -233,13 +289,22 @@ export function PracticeView({
   // 暂停、切换文档、关页面时立即冲刷，最多丢这么一小段窗口。
   const writeProgress = useCallback(
     (snapshot: typeof state): void => {
-      // 一进来还没动过（pos 为 0）：不要用空进度覆盖已有的记录
-      if (snapshot.startedAt === null && snapshot.status !== 'finished' && snapshot.pos === 0) return;
-      const reached = countTypingCharsBefore(doc.text, snapshot.pos, doc.typable);
-      const percent = doc.stats.chars === 0 ? 0 : Math.min(1, reached / doc.stats.chars);
+      // 一进来还没动过：不要用空进度覆盖已有的记录
+      if (
+        snapshot.startedAt === null &&
+        snapshot.status !== 'finished' &&
+        snapshot.pos === snapshot.startPos
+      ) {
+        return;
+      }
+      // 进度按「本次会话实际要输入的字符」算：跳过标点后分母会变小，
+      // 但落盘的 totalChars 仍是文档口径，切换规则时续打不会被判成换了一篇。
+      const sessionChars = countTypingChars(snapshot.text, snapshot.typable);
+      const reached = countTypingCharsBefore(snapshot.text, snapshot.pos, snapshot.typable);
+      const percent = sessionChars === 0 ? 0 : Math.min(1, reached / sessionChars);
       const typed =
         snapshot.baseChars +
-        Math.max(0, reached - countTypingCharsBefore(doc.text, snapshot.startPos, doc.typable));
+        Math.max(0, reached - countTypingCharsBefore(snapshot.text, snapshot.startPos, snapshot.typable));
       saveProgress(scope, docKey, {
         fileName,
         pos: snapshot.pos,
@@ -304,9 +369,9 @@ export function PracticeView({
     finishRecorded.current = false;
     setPickerOpen(false);
     clearProgress(scope, docKey);
-    dispatch({ type: 'reset', text: doc.text, typable: doc.typable });
+    dispatch({ type: 'reset', text: doc.text, typable: doc.typable, rules });
     setNow(Date.now());
-  }, [doc.text, doc.typable, scope, docKey]);
+  }, [doc.text, doc.typable, scope, docKey, rules]);
 
   const openPicker = useCallback((): void => {
     pauseTimer();
@@ -322,17 +387,66 @@ export function PracticeView({
       resumeOnNextKey.current = false;
       finishRecorded.current = false;
       setPickerOpen(false);
-      dispatch({ type: 'reset', text: doc.text, typable: doc.typable, start: { startPos: pos } });
+      dispatch({
+        type: 'reset',
+        text: doc.text,
+        typable: doc.typable,
+        start: { startPos: pos },
+        rules,
+      });
       setNow(Date.now());
       const point = points.find((item) => item.pos === pos);
       showToast(point === undefined ? '已跳到所选位置' : `已跳到第 ${point.index} 段，从这里开始计时`);
     },
-    [doc.text, doc.typable, points, showToast],
+    [doc.text, doc.typable, points, rules, showToast],
   );
 
   const stats = computeStats(state, now);
   const isPaused = state.pausedAt !== null;
   const finished = state.status === 'finished';
+
+  // 跳过标点后某些行可能整行都不需要输入（纯标点行），按会话掩码重算活动行
+  const sessionTypableLines = useMemo(
+    () => typableLinesOf(doc.text, state.typable),
+    [doc.text, state.typable],
+  );
+
+  // 只有双语文档才有「英文」可遮挡；开关本身持久化，换文档后沿用
+  const maskActive = doc.bilingual && preferences.maskEnglish;
+
+  const toggleMask = useCallback((): void => {
+    const next = !preferences.maskEnglish;
+    setMaskEnglish(next);
+    setPeeking(false);
+    showToast(
+      next
+        ? '已遮挡英文：请凭中文译文输入英文，按住「查看原文」可临时显示'
+        : '已恢复显示英文原文',
+    );
+  }, [preferences.maskEnglish, showToast]);
+
+  const beginPeek = useCallback((event: ReactPointerEvent<HTMLButtonElement>): void => {
+    // 不抢焦点：松手后继续打字时，空格仍应作为字符输入而不是再次触发按钮
+    event.preventDefault();
+    setPeeking(true);
+  }, []);
+
+  const endPeek = useCallback((): void => {
+    setPeeking(false);
+  }, []);
+
+  const onPeekKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    event.stopPropagation();
+    setPeeking(true);
+  };
+
+  const onPeekKeyUp = (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.stopPropagation();
+    setPeeking(false);
+  };
 
   useEffect(() => {
     if (!finished || finishRecorded.current) return;
@@ -407,12 +521,44 @@ export function PracticeView({
       <StatsPanel stats={stats} paused={isPaused} pasteAttempts={state.pasteAttempts} />
 
       <div className="practice__stage" ref={typingAreaRef}>
+        {doc.bilingual && (
+          <div className="practice__maskbar">
+            <span className="practice__maskbar-note">{maskActive ? '凭译文输入英文' : '双语对照'}</span>
+            <button
+              type="button"
+              className="btn practice__mask"
+              aria-pressed={preferences.maskEnglish}
+              onClick={toggleMask}
+              title="遮住英文原文，只凭中文译文输入英文"
+            >
+              遮挡英文
+            </button>
+            {maskActive && (
+              <button
+                type="button"
+                className={`btn practice__peek${peeking ? ' practice__peek--active' : ''}`}
+                title="按住临时显示英文原文，松开恢复遮挡"
+                onPointerDown={beginPeek}
+                onPointerUp={endPeek}
+                onPointerLeave={endPeek}
+                onPointerCancel={endPeek}
+                onBlur={endPeek}
+                onKeyDown={onPeekKeyDown}
+                onKeyUp={onPeekKeyUp}
+              >
+                {peeking ? '松开恢复' : '查看原文'}
+              </button>
+            )}
+          </div>
+        )}
         <TextViewport
           text={doc.text}
           pos={state.pos}
           wrongAt={state.wrongAt}
           paused={isPaused}
-          typableLines={doc.typableLines}
+          typableLines={sessionTypableLines}
+          masked={maskActive}
+          revealed={peeking}
         />
       </div>
 
@@ -425,6 +571,8 @@ export function PracticeView({
         </span>
         <span className="hint">打错必须改正才能继续</span>
         <span className="hint">点击打字区外暂停计时</span>
+        {rules.ignoreCase && <span className="hint">大小写不敏感</span>}
+        {rules.skipSymbols && <span className="hint">标点自动跳过</span>}
         <span className={`practice__status${isPaused ? ' practice__status--paused' : ''}`}>{statusText}</span>
       </footer>
 

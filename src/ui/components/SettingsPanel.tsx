@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from 'react';
+import { setInputRules, usePreferences } from '../preferences';
 
 export type Theme = 'dark' | 'light';
 
@@ -33,11 +34,12 @@ function store(key: string, value: string): void {
   }
 }
 
-/** 固定在右上角的设置入口：主题切换 + 打字区字号，选择写入 localStorage。 */
+/** 固定在右上角的设置入口：主题、字号与输入判定，选择写入 localStorage。 */
 export function SettingsPanel(): JSX.Element {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const [fontSize, setFontSize] = useState<FontSize>(readFontSize);
+  const { inputRules } = usePreferences();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -127,6 +129,31 @@ export function SettingsPanel(): JSX.Element {
               </div>
               <span className="settings__size-value">{fontSize}px</span>
             </div>
+          </div>
+
+          <div className="settings__row">
+            <span className="settings__label">输入判定</span>
+            <div className="settings__options">
+              <button
+                type="button"
+                className={optionClass(inputRules.ignoreCase)}
+                aria-pressed={inputRules.ignoreCase}
+                onClick={() => setInputRules({ ignoreCase: !inputRules.ignoreCase })}
+              >
+                忽略大小写
+              </button>
+              <button
+                type="button"
+                className={optionClass(inputRules.skipSymbols)}
+                aria-pressed={inputRules.skipSymbols}
+                onClick={() => setInputRules({ skipSymbols: !inputRules.skipSymbols })}
+              >
+                自动跳过标点
+              </button>
+            </div>
+            <p className="settings__hint">
+              开启后可直接打小写，标点符号由系统跳过；关闭则恢复逐字符严格比对。
+            </p>
           </div>
         </div>
       )}

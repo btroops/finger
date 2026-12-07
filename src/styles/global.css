@@ -1012,6 +1012,23 @@ kbd {
   margin-left: auto;
 }
 
+.practice__mask[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.practice__peek {
+  border-style: dashed;
+}
+
+.practice__peek--active {
+  border-color: var(--accent);
+  border-style: solid;
+  background: var(--accent-softer);
+  color: var(--ink);
+}
+
 .practice__warnings {
   flex: 0 0 auto;
   margin: 0;
@@ -1108,11 +1125,35 @@ kbd {
 .practice__stage {
   display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
   min-height: 0;
+}
+
+/* 遮挡开关属于「读哪一面」而不是会话操作，所以贴在打字区上方 */
+.practice__maskbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.practice__maskbar .btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.practice__maskbar-note {
+  margin-right: auto;
+  color: var(--ink-4);
+  font-size: 11.5px;
 }
 
 .viewport {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -1155,6 +1196,26 @@ kbd {
 
 .line--done .line__content {
   color: var(--typed-ink);
+}
+
+/* 双语遮挡：未输入的英文只留模糊剪影，词长与换行保持原样，字母不可辨认。
+   悬停整行临时看清；触屏按住打字区上方的「查看原文」。 */
+.line--masked .line__content--masked {
+  color: transparent;
+  text-shadow: 0 0 0.42em var(--ink-2);
+  user-select: none;
+  transition:
+    color 0.12s ease,
+    text-shadow 0.12s ease;
+}
+
+.line--masked:hover .line__content--masked {
+  color: var(--ink-2);
+  text-shadow: none;
+}
+
+.viewport--masked {
+  border-color: var(--line-strong);
 }
 
 /* 双语译文：不参与输入，视觉上退后一层 */
@@ -1220,6 +1281,13 @@ kbd {
 
 .ch--current.ch--bad::before {
   background: var(--bad);
+}
+
+/* 遮挡中的字符：字形透明、只留模糊投影；text-shadow 不作用于光标伪元素，位置仍清楚 */
+.ch--masked {
+  color: transparent;
+  text-shadow: 0 0 0.42em var(--ink-2);
+  user-select: none;
 }
 
 @keyframes caret-blink {
@@ -1604,6 +1672,13 @@ kbd {
   color: var(--ink);
   font-family: var(--mono);
   font-size: 12px;
+}
+
+.settings__hint {
+  margin: 7px 0 0;
+  color: var(--ink-4);
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 /* ============ 8. 响应式 / 动效 ============ */

@@ -5,6 +5,7 @@ import { hasCjk, isBilingualText } from '../src/domain/bilingual';
 import { importFromText } from '../src/domain/import/importFile';
 import type { TypingDoc } from '../src/domain/parse/types';
 import { createEngineState, engineReducer } from '../src/domain/typing/engine';
+import type { InputRules } from '../src/domain/typing/inputRules';
 import { computeStats } from '../src/domain/typing/stats';
 import { TextViewport } from '../src/ui/components/TextViewport';
 
@@ -29,8 +30,8 @@ function lineStarts(text: string): number[] {
   return starts;
 }
 
-function typedThrough(doc: TypingDoc, until: number) {
-  let state = createEngineState(doc.text, doc.typable);
+function typedThrough(doc: TypingDoc, until: number, rules?: InputRules) {
+  let state = createEngineState(doc.text, doc.typable, rules === undefined ? {} : { rules });
   for (let index = 0; index < until; index += 1) {
     if (!doc.typable[index]) continue;
     state = engineReducer(state, { type: 'type', char: doc.text[index] ?? '', now: 1_000 + index });
@@ -118,7 +119,8 @@ describe('双语语料的打字引擎', () => {
     if (!outcome.ok) return;
 
     const { doc } = outcome.value;
-    const state = typedThrough(doc, doc.text.length);
+    // 这一条验证的是「统计只看英文」，标点是否跳过另有用例覆盖，这里按严格规则打字
+    const state = typedThrough(doc, doc.text.length, { ignoreCase: false, skipSymbols: false });
     expect(state.status).toBe('finished');
     const stats = computeStats(state, 61_000);
     expect(stats.typedChars).toBe(doc.stats.chars);

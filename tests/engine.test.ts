@@ -5,9 +5,12 @@ import {
   engineReducer,
   type EngineState,
 } from '../src/domain/typing/engine';
+import type { InputRules } from '../src/domain/typing/inputRules';
 import { computeStats } from '../src/domain/typing/stats';
 
 const TEXT = 'abc\ndef';
+/** 逐字符严格比对：关掉两个宽松开关后的旧行为 */
+const STRICT: InputRules = { ignoreCase: false, skipSymbols: false };
 
 function typeChars(state: EngineState, chars: string, now: number): EngineState {
   let next = state;
@@ -27,14 +30,27 @@ describe('逐字符比对 · 命中', () => {
     expect(state.wrongAt).toBeNull();
   });
 
-  it('大小写敏感：A 与 a 不相等', () => {
+  it('默认忽略大小写：输入小写 a 也命中大写 A', () => {
     const state = typeChars(createEngineState('A'), 'a', 1_000);
+    expect(state.pos).toBe(1);
+    expect(state.mistakes).toBe(0);
+  });
+
+  it('默认跳过标点：标点不必输入，误按也不算错', () => {
+    const state = typeChars(createEngineState('End.'), 'End;', 2_000);
+    expect(state.pos).toBe(4);
+    expect(state.status).toBe('finished');
+    expect(state.mistakes).toBe(0);
+  });
+
+  it('大小写开关关闭后 A 与 a 不相等', () => {
+    const state = typeChars(createEngineState('A', undefined, { rules: STRICT }), 'a', 1_000);
     expect(state.pos).toBe(0);
     expect(state.mistakes).toBe(1);
   });
 
-  it('标点必须一致', () => {
-    const state = typeChars(createEngineState('End.'), 'End,', 1_000);
+  it('标点开关关闭后标点必须一致', () => {
+    const state = typeChars(createEngineState('End.', undefined, { rules: STRICT }), 'End,', 1_000);
     expect(state.pos).toBe(3);
     expect(state.mistakes).toBe(1);
   });
@@ -251,5 +267,41 @@ describe('从中间开始 / 续打', () => {
     const stats = computeStats(typeChars(state, 'c', 1_000), 2_000);
     expect(stats.finished).toBe(true);
     expect(stats.typedChars).toBe(1);
+  });
+});
+
+describe('输入判定规则', () => {
+  it('跳过标点时标点位置不进入可输入掩码', () => {
+    const state = createEngineState('a.b, c');
+    expect(state.typable).toEqual([true, false, true, false, true, true]);
+    expect(state.rules.skipSymbols).toBe(true);
+  });
+
+  it('忽略大小写只放宽大小写，不放过错误字母', () => {
+    const state = typeChars(createEngineState('Ab'), 'aX', 1_000);
+    expect(state.pos).toBe(1);
+    expect(state.mistakes).toBe(1);
+  });
+
+  it('reset 换起点时沿用当前规则', () => {
+    const strict = createEngineState('A', undefined, { rules: STRICT });
+    const reset = engineReducer(strict, { type: 'reset', text: 'B' });
+    expect(reset.rules).toEqual(STRICT);
+    const typed = typeChars(reset, 'b', 2_000);
+    expect(typed.pos).toBe(0);
+    expect(typed.mistakes).toBe(1);
+  });
+
+  it('reset 可以显式换规则，起点与统计保留', () => {
+    let state = typeChars(createEngineState('Ab', undefined, { rules: STRICT }), 'A', 1_000);
+    state = engineReducer(state, {
+      type: 'reset',
+      text: 'Ab',
+      start: { startPos: state.pos, mistakes: state.mistakes, rules: { ignoreCase: true, skipSymbols: true } },
+    });
+    expect(state.rules.ignoreCase).toBe(true);
+    expect(state.mistakes).toBe(0);
+    const typed = typeChars(state, 'b', 2_000);
+    expect(typed.status).toBe('finished');
   });
 });
